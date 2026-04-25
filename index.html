@@ -1,0 +1,1753 @@
+<!DOCTYPE html>
+<html lang="id" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LaporApp - Layanan Pengaduan Warga</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Library untuk Generate PDF langsung -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#1e40af',
+                        secondary: '#3b82f6',
+                        accent: '#f59e0b',
+                        dark: '#0f172a',
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'Helvetica Neue', 'Arial', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        
+        /* Glassmorphism Utilities */
+        .glass {
+            background: rgba(255, 255, 255, 0.7);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+        .glass-dark {
+            background: rgba(15, 23, 42, 0.8);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        /* Animations */
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-fade-in { animation: fadeIn 0.5s ease-out forwards; }
+        
+        /* Hide elements by default for SPA routing */
+        .spa-view { display: none; }
+        .spa-view.active { display: block; }
+        
+        /* Dash Views inside Admin */
+        .dash-view { display: none; animation: fadeIn 0.3s ease-out forwards; }
+        .dash-view.active { display: block; }
+        
+        /* Editable Print Hover State */
+        .editable-print {
+            transition: all 0.2s ease;
+            border-radius: 4px;
+        }
+        .editable-print:hover, .editable-print:focus {
+            background-color: rgba(59, 130, 246, 0.1); 
+            outline: 1px dashed #3b82f6;
+            cursor: text;
+        }
+
+        /* Print Styles untuk Generate Laporan */
+        @media print {
+            body * { visibility: hidden; }
+            #view-print, #view-print * { visibility: visible; }
+            #view-print { position: absolute; left: 0; top: 0; width: 100%; margin: 0; padding: 0; background: white;}
+            .no-print { display: none !important; }
+            .editable-print { background: transparent !important; outline: none !important; }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased selection:bg-blue-200 selection:text-blue-900 overflow-x-hidden">
+
+    <!-- TOAST NOTIFICATION CONTAINER -->
+    <div id="toast-container" class="fixed top-5 right-5 z-[200] flex flex-col gap-3 pointer-events-none"></div>
+
+    <!-- ========================================== -->
+    <!-- VIEW: LANDING PAGE                         -->
+    <!-- ========================================== -->
+    <div id="view-landing" class="spa-view active">
+        
+        <!-- Header / Navbar -->
+        <header class="fixed w-full top-0 z-50 glass transition-all duration-300" id="navbar">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="flex justify-between items-center h-20">
+                    <div class="flex items-center gap-3 cursor-pointer" onclick="document.getElementById('home').scrollIntoView()">
+                        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-primary to-secondary flex items-center justify-center text-white font-bold text-xl shadow-lg">
+                            <i class="fa-solid fa-bullhorn"></i>
+                        </div>
+                        <div>
+                            <h1 class="font-bold text-xl tracking-tight text-dark">Lapor<span class="text-primary">App</span></h1>
+                            <p class="text-xs text-slate-500 font-medium">Layanan Pengaduan Daerah</p>
+                        </div>
+                    </div>
+                    
+                    <nav class="hidden md:flex space-x-8 items-center">
+                        <a href="#home" class="text-slate-600 hover:text-primary font-medium transition">Beranda</a>
+                        <a href="#alur" class="text-slate-600 hover:text-primary font-medium transition">Alur</a>
+                        <a href="#statistik" class="text-slate-600 hover:text-primary font-medium transition">Statistik</a>
+                        <a href="#lapor" class="text-slate-600 hover:text-primary font-medium transition">Lapor</a>
+                        <button onclick="openLoginModal()" class="bg-dark hover:bg-slate-800 text-white px-5 py-2.5 rounded-full font-medium transition shadow-md flex items-center gap-2">
+                            <i class="fa-solid fa-user-shield text-sm"></i> Admin Login
+                        </button>
+                    </nav>
+
+                    <button class="md:hidden text-slate-600 text-2xl">
+                        <i class="fa-solid fa-bars"></i>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Hero Section -->
+        <section id="home" class="relative pt-32 pb-20 lg:pt-48 lg:pb-32 overflow-hidden">
+            <div class="absolute inset-0 z-0">
+                <div class="absolute top-0 left-1/2 w-[1000px] h-[1000px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-to-b from-blue-100 to-transparent opacity-50 blur-3xl"></div>
+            </div>
+            
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 text-center">
+                <span class="inline-block py-1 px-3 rounded-full bg-blue-100 text-primary text-sm font-semibold mb-6 animate-fade-in">Layanan Digital Publik 24/7</span>
+                <h1 class="text-5xl md:text-6xl font-extrabold text-dark tracking-tight mb-6 leading-tight animate-fade-in" style="animation-delay: 0.1s;">
+                    Sampaikan Aspirasi & <br/>
+                    <span class="text-transparent bg-clip-text bg-gradient-to-r from-primary to-secondary">Pengaduan Warga</span>
+                </h1>
+                <p class="mt-4 text-xl text-slate-600 max-w-2xl mx-auto mb-10 animate-fade-in" style="animation-delay: 0.2s;">
+                    Platform digital terpadu untuk melaporkan masalah infrastruktur, layanan publik, dan lingkungan secara cepat, transparan, dan terpantau.
+                </p>
+                <div class="flex flex-col sm:flex-row gap-4 justify-center animate-fade-in" style="animation-delay: 0.3s;">
+                    <a href="#lapor" class="bg-primary hover:bg-blue-800 text-white px-8 py-4 rounded-full font-semibold text-lg transition shadow-xl shadow-blue-900/20 flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-pen-to-square"></i> Buat Laporan Baru
+                    </a>
+                    <a href="#tracking" class="bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 px-8 py-4 rounded-full font-semibold text-lg transition shadow-sm flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-magnifying-glass"></i> Cek Status Aduan
+                    </a>
+                </div>
+            </div>
+        </section>
+
+        <!-- ALUR SECTION -->
+        <section id="alur" class="py-20 bg-slate-50 relative border-t border-slate-200">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="text-center mb-16">
+                    <span class="inline-block py-1 px-3 rounded-full bg-blue-100 text-primary text-sm font-semibold mb-3"><i class="fa-solid fa-route mr-1"></i> SOP Layanan</span>
+                    <h2 class="text-3xl md:text-4xl font-bold text-dark">Alur Penanganan Pengaduan</h2>
+                    <p class="text-slate-600 mt-3 max-w-2xl mx-auto">Kami memastikan setiap laporan yang masuk diproses dengan cepat, transparan, dan terukur.</p>
+                </div>
+                
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-8 relative">
+                    <!-- Garis penghubung (Hanya Desktop) -->
+                    <div class="hidden md:block absolute top-12 left-1/8 right-1/8 h-0.5 bg-slate-200 z-0 w-3/4 mx-auto"></div>
+                    
+                    <!-- Step 1 -->
+                    <div class="relative z-10 text-center flex flex-col items-center">
+                        <div class="w-24 h-24 rounded-full bg-white border-4 border-slate-50 shadow-xl flex items-center justify-center text-3xl text-primary mb-6">
+                            <i class="fa-solid fa-pen-nib"></i>
+                        </div>
+                        <h3 class="text-xl font-bold text-dark mb-2">1. Tulis Laporan</h3>
+                        <p class="text-slate-500 text-sm">Warga melaporkan keluhan melalui form dengan detail yang jelas dan valid.</p>
+                    </div>
+                    <!-- Step 2 -->
+                    <div class="relative z-10 text-center flex flex-col items-center">
+                        <div class="w-24 h-24 rounded-full bg-white border-4 border-slate-50 shadow-xl flex items-center justify-center text-3xl text-amber-500 mb-6">
+                            <i class="fa-solid fa-clipboard-check"></i>
+                        </div>
+                        <h3 class="text-xl font-bold text-dark mb-2">2. Proses Verifikasi</h3>
+                        <p class="text-slate-500 text-sm">Operator memverifikasi keabsahan laporan dalam waktu maksimal 1x24 Jam.</p>
+                    </div>
+                    <!-- Step 3 -->
+                    <div class="relative z-10 text-center flex flex-col items-center">
+                        <div class="w-24 h-24 rounded-full bg-white border-4 border-slate-50 shadow-xl flex items-center justify-center text-3xl text-blue-500 mb-6">
+                            <i class="fa-solid fa-users-gear"></i>
+                        </div>
+                        <h3 class="text-xl font-bold text-dark mb-2">3. Tindak Lanjut</h3>
+                        <p class="text-slate-500 text-sm">Laporan diteruskan ke instansi/petugas terkait untuk segera dieksekusi di lapangan.</p>
+                    </div>
+                    <!-- Step 4 -->
+                    <div class="relative z-10 text-center flex flex-col items-center">
+                        <div class="w-24 h-24 rounded-full bg-white border-4 border-slate-50 shadow-xl flex items-center justify-center text-3xl text-emerald-500 mb-6">
+                            <i class="fa-solid fa-check-double"></i>
+                        </div>
+                        <h3 class="text-xl font-bold text-dark mb-2">4. Laporan Selesai</h3>
+                        <p class="text-slate-500 text-sm">Tindakan telah diselesaikan. Warga dapat mengecek status akhir via nomor tiket.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- STATISTIK PUBLIK SECTION -->
+        <section id="statistik" class="py-20 bg-white relative">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="text-center mb-16">
+                    <h2 class="text-3xl md:text-4xl font-bold text-dark">Transparansi Data Terbuka</h2>
+                    <p class="text-slate-600 mt-3 max-w-2xl mx-auto">Statistik jumlah aduan masyarakat yang telah masuk dan tertangani oleh sistem kami.</p>
+                </div>
+                
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
+                    <div class="p-8 rounded-2xl bg-slate-50 border border-slate-100 shadow-sm">
+                        <i class="fa-solid fa-inbox text-4xl text-primary mb-4 opacity-80"></i>
+                        <h3 class="text-4xl font-black text-dark mb-2" id="public-stat-total">0</h3>
+                        <p class="text-sm font-medium text-slate-500 uppercase tracking-wide">Total Aduan</p>
+                    </div>
+                    <div class="p-8 rounded-2xl bg-slate-50 border border-slate-100 shadow-sm">
+                        <i class="fa-solid fa-clock text-4xl text-amber-500 mb-4 opacity-80"></i>
+                        <h3 class="text-4xl font-black text-dark mb-2" id="public-stat-verifikasi">0</h3>
+                        <p class="text-sm font-medium text-slate-500 uppercase tracking-wide">Menunggu</p>
+                    </div>
+                    <div class="p-8 rounded-2xl bg-slate-50 border border-slate-100 shadow-sm">
+                        <i class="fa-solid fa-gears text-4xl text-blue-500 mb-4 opacity-80"></i>
+                        <h3 class="text-4xl font-black text-dark mb-2" id="public-stat-diproses">0</h3>
+                        <p class="text-sm font-medium text-slate-500 uppercase tracking-wide">Diproses</p>
+                    </div>
+                    <div class="p-8 rounded-2xl bg-emerald-50 border border-emerald-100 shadow-sm">
+                        <i class="fa-solid fa-check-double text-4xl text-emerald-500 mb-4 opacity-80"></i>
+                        <h3 class="text-4xl font-black text-emerald-700 mb-2" id="public-stat-selesai">0</h3>
+                        <p class="text-sm font-bold text-emerald-600 uppercase tracking-wide">Selesai</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Form Pengaduan -->
+        <section id="lapor" class="py-20 bg-slate-50 relative border-t border-slate-200">
+            <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="text-center mb-12">
+                    <h2 class="text-3xl md:text-4xl font-bold text-dark mb-4">Formulir Pengaduan Cepat</h2>
+                    <p class="text-slate-600">Isi data di bawah ini dengan lengkap dan valid agar laporan dapat segera diproses.</p>
+                </div>
+                
+                <div class="bg-white rounded-3xl shadow-xl border border-slate-100 overflow-hidden">
+                    <div class="p-8 md:p-12">
+                        <form id="publicForm" onsubmit="submitForm(event)">
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                                <!-- Data Pelapor -->
+                                <div class="space-y-6 md:col-span-2">
+                                    <h3 class="text-lg font-bold text-dark border-b border-slate-100 pb-2"><i class="fa-regular fa-user mr-2 text-primary"></i> Data Pelapor</h3>
+                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                        <div>
+                                            <label class="block text-sm font-medium text-slate-700 mb-2">Nama Lengkap *</label>
+                                            <input type="text" id="formName" required class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-primary focus:border-primary bg-slate-50 focus:bg-white transition" placeholder="Sesuai KTP">
+                                        </div>
+                                        <div>
+                                            <label class="block text-sm font-medium text-slate-700 mb-2">NIK *</label>
+                                            <input type="number" id="formNik" required class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-primary focus:border-primary bg-slate-50 focus:bg-white transition" placeholder="16 Digit NIK">
+                                        </div>
+                                        <div>
+                                            <label class="block text-sm font-medium text-slate-700 mb-2">Nomor HP / WhatsApp *</label>
+                                            <input type="tel" id="formHp" required class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-primary focus:border-primary bg-slate-50 focus:bg-white transition" placeholder="08xxxxxxxxxx">
+                                        </div>
+                                        <div>
+                                            <label class="block text-sm font-medium text-slate-700 mb-2">Email (Opsional)</label>
+                                            <input type="email" id="formEmail" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-primary focus:border-primary bg-slate-50 focus:bg-white transition" placeholder="email@contoh.com">
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Detail Aduan -->
+                                <div class="space-y-6 md:col-span-2 mt-4">
+                                    <h3 class="text-lg font-bold text-dark border-b border-slate-100 pb-2"><i class="fa-regular fa-file-lines mr-2 text-primary"></i> Detail Pengaduan</h3>
+                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                        <div class="md:col-span-2">
+                                            <label class="block text-sm font-medium text-slate-700 mb-2">Judul Laporan *</label>
+                                            <input type="text" id="formTitle" required class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-primary focus:border-primary bg-slate-50 focus:bg-white transition" placeholder="Cth: Jalan berlubang di Jl. Sudirman">
+                                        </div>
+                                        <div>
+                                            <label class="block text-sm font-medium text-slate-700 mb-2">Kategori *</label>
+                                            <select id="formCategory" required class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-primary focus:border-primary bg-slate-50 focus:bg-white transition appearance-none">
+                                                <option value="">Pilih Kategori</option>
+                                                <option value="Infrastruktur">Infrastruktur & Fasilitas Umum</option>
+                                                <option value="Kebersihan">Kebersihan & Lingkungan</option>
+                                                <option value="Pelayanan">Pelayanan Publik</option>
+                                                <option value="Keamanan">Ketertiban & Keamanan</option>
+                                                <option value="Lainnya">Lainnya</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label class="block text-sm font-medium text-slate-700 mb-2">Lokasi Kejadian *</label>
+                                            <input type="text" required class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-primary focus:border-primary bg-slate-50 focus:bg-white transition" placeholder="Alamat lengkap lokasi">
+                                        </div>
+                                        <div class="md:col-span-2">
+                                            <label class="block text-sm font-medium text-slate-700 mb-2">Isi Pengaduan *</label>
+                                            <textarea required rows="4" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-primary focus:border-primary bg-slate-50 focus:bg-white transition" placeholder="Ceritakan detail kejadian atau keluhan Anda..."></textarea>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <button type="submit" class="w-full bg-primary hover:bg-blue-800 text-white py-4 rounded-xl font-bold text-lg transition shadow-lg flex justify-center items-center gap-2">
+                                <i class="fa-solid fa-paper-plane"></i> Kirim Pengaduan
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Tracking Aduan Section -->
+        <section id="tracking" class="py-20 bg-white relative border-t border-slate-200">
+            <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+                <span class="inline-block py-1 px-3 rounded-full bg-slate-50 text-primary border border-slate-200 text-sm font-semibold mb-4"><i class="fa-solid fa-satellite-dish mr-1"></i> Pantau Laporan</span>
+                <h2 class="text-3xl font-bold text-dark mb-4">Lacak & Preview Laporan Anda</h2>
+                <p class="text-slate-600 mb-8">Masukkan Nomor Tiket (ID Pengaduan) yang telah Anda terima untuk melihat detail preview laporan dan status penanganan secara *Real-Time*.</p>
+                <div class="flex max-w-lg mx-auto bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden focus-within:ring-2 focus-within:ring-primary transition">
+                    <input type="text" id="trackInput" class="w-full px-6 py-4 outline-none text-slate-700 font-medium" placeholder="Contoh: LPR-123456">
+                    <button onclick="trackAduan()" class="bg-dark hover:bg-slate-800 text-white px-8 font-bold transition flex items-center gap-2">
+                        <i class="fa-solid fa-search"></i> Cek
+                    </button>
+                </div>
+
+                <!-- Hasil Tracking / Preview Laporan (Hidden by default) -->
+                <div id="trackResult" class="hidden mt-8 text-left bg-white rounded-2xl shadow-xl border border-slate-200 p-8 relative overflow-hidden">
+                    <div class="absolute top-0 left-0 w-1 bg-primary h-full"></div> <!-- Aksen pinggir -->
+                    <div class="flex flex-col md:flex-row justify-between items-start md:items-center border-b border-slate-100 pb-5 mb-5 gap-4">
+                        <div>
+                            <p class="text-xs text-slate-500 font-bold uppercase tracking-wider mb-1">Preview Tiket Aduan</p>
+                            <h3 class="text-3xl font-black text-dark" id="resId">-</h3>
+                        </div>
+                        <div class="md:text-right">
+                            <p class="text-xs text-slate-500 font-bold uppercase tracking-wider mb-1">Status Penanganan</p>
+                            <span id="resStatus" class="px-5 py-2 rounded-full text-sm font-bold border inline-block mt-1">-</span>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div>
+                            <p class="text-xs text-slate-500 font-semibold mb-1">Nama Pelapor</p>
+                            <p class="font-bold text-dark text-lg" id="resName">-</p>
+                        </div>
+                        <div>
+                            <p class="text-xs text-slate-500 font-semibold mb-1">Kategori</p>
+                            <p class="font-bold text-dark text-lg" id="resCategory">-</p>
+                        </div>
+                        <div>
+                            <p class="text-xs text-slate-500 font-semibold mb-1">Waktu Pelaporan</p>
+                            <p class="font-bold text-dark" id="resDate">-</p>
+                        </div>
+                        <div class="md:col-span-2 bg-slate-50 p-5 rounded-xl border border-slate-200 mt-2">
+                            <p class="text-xs text-slate-500 font-semibold mb-2"><i class="fa-solid fa-file-lines mr-1 text-primary"></i> Judul / Perihal Laporan</p>
+                            <p class="font-medium text-dark text-lg" id="resTitle">-</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- MODAL SUBMISSION SUCCESS (Baru) -->
+        <div id="submitSuccessModal" class="fixed inset-0 z-[150] hidden items-center justify-center">
+            <div class="absolute inset-0 bg-dark/70 backdrop-blur-sm" onclick="closeSubmitSuccessModal()"></div>
+            <div class="relative bg-white rounded-3xl shadow-2xl w-full max-w-md p-8 m-4 animate-fade-in text-center border-t-8 border-t-emerald-500">
+                <button onclick="closeSubmitSuccessModal()" class="absolute top-4 right-4 text-slate-400 hover:text-dark">
+                    <i class="fa-solid fa-xmark text-xl"></i>
+                </button>
+                <div class="w-20 h-20 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-500 text-4xl mx-auto mb-6 shadow-inner">
+                    <i class="fa-solid fa-check"></i>
+                </div>
+                <h3 class="text-2xl font-bold text-dark mb-2">Laporan Terkirim!</h3>
+                <p class="text-slate-600 mb-6">Terima kasih atas partisipasi Anda. Berikut adalah Nomor Tiket Aduan Anda untuk melacak progress penyelesaian:</p>
+                
+                <div class="bg-slate-50 rounded-2xl border border-slate-200 p-4 mb-6 flex flex-col gap-3">
+                    <p class="text-xs font-bold text-slate-400 uppercase tracking-widest">Nomor Tiket Anda</p>
+                    <div class="flex items-center gap-2">
+                        <input type="text" id="generatedTicketId" readonly class="w-full bg-white text-center text-2xl font-black text-primary py-3 rounded-xl border border-slate-200 outline-none select-all" value="LPR-XXXXXX">
+                        <button onclick="copyGeneratedTicket()" class="bg-primary hover:bg-blue-800 text-white h-[58px] px-5 rounded-xl font-bold transition flex items-center justify-center gap-2 shadow-sm whitespace-nowrap" title="Salin Tiket">
+                            <i class="fa-regular fa-copy"></i> Copy
+                        </button>
+                    </div>
+                </div>
+
+                <button onclick="jumpToTracking()" class="w-full bg-dark hover:bg-slate-800 text-white py-4 rounded-xl font-bold transition flex items-center justify-center gap-2 shadow-lg shadow-slate-800/20">
+                    <i class="fa-solid fa-magnifying-glass"></i> Cek & Preview Laporan Saya
+                </button>
+            </div>
+        </div>
+
+        <!-- Login Modal (Hidden by default) -->
+        <div id="loginModal" class="fixed inset-0 z-[100] hidden items-center justify-center">
+            <div class="absolute inset-0 bg-dark/60 backdrop-blur-sm" onclick="closeLoginModal()"></div>
+            <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-md p-8 m-4 animate-fade-in">
+                <button onclick="closeLoginModal()" class="absolute top-4 right-4 text-slate-400 hover:text-dark">
+                    <i class="fa-solid fa-xmark text-xl"></i>
+                </button>
+                <div class="text-center mb-8">
+                    <div class="w-16 h-16 rounded-2xl bg-slate-100 flex items-center justify-center text-primary text-2xl mx-auto mb-4">
+                        <i class="fa-solid fa-shield-halved"></i>
+                    </div>
+                    <h3 class="text-2xl font-bold text-dark">Portal Keamanan</h3>
+                    <p class="text-slate-500 text-sm mt-1">Silakan masuk ke dashboard manajemen</p>
+                </div>
+                <form onsubmit="handleLogin(event)">
+                    <div class="space-y-4 mb-4">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">Username / NIP</label>
+                            <input type="text" id="loginUser" required class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-primary focus:border-primary transition" placeholder="Masukkan username">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">Password</label>
+                            <input type="password" id="loginPass" required class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-primary focus:border-primary transition" placeholder="••••••••">
+                        </div>
+                    </div>
+                    
+                    <div class="flex items-center justify-between mb-6">
+                        <label class="flex items-center text-sm text-slate-600 cursor-pointer">
+                            <input type="checkbox" id="rememberMe" class="rounded border-slate-300 text-primary shadow-sm focus:ring-primary mr-2">
+                            Ingat saya
+                        </label>
+                        <a href="#" class="text-sm font-medium text-primary hover:underline">Lupa password?</a>
+                    </div>
+
+                    <button type="submit" class="w-full bg-dark hover:bg-slate-800 text-white py-3.5 rounded-xl font-bold transition flex justify-center items-center gap-2">
+                        Masuk Dashboard <i class="fa-solid fa-arrow-right"></i>
+                    </button>
+                    <p class="text-center text-xs text-slate-400 mt-4">Hint: admin / admin123 (Operator)</p>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- VIEW: DASHBOARD ADMIN                      -->
+    <!-- ========================================== -->
+    <div id="view-dashboard" class="spa-view bg-slate-50 min-h-screen">
+        
+        <!-- Sidebar -->
+        <aside class="fixed top-0 left-0 h-screen w-64 glass-dark text-slate-300 z-40 transition-transform duration-300" id="sidebar">
+            <div class="h-20 flex items-center px-6 border-b border-white/10">
+                <div class="flex items-center gap-3">
+                    <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white font-bold text-xs">
+                        <i class="fa-solid fa-bolt"></i>
+                    </div>
+                    <h1 class="font-bold text-lg tracking-tight text-white">Admin<span class="font-normal text-slate-400">Panel</span></h1>
+                </div>
+            </div>
+            
+            <div class="p-4">
+                <div class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3 px-3">Main Menu</div>
+                <ul class="space-y-1">
+                    <li>
+                        <a href="#" onclick="switchDashView('dash-overview', this)" class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg bg-primary/20 text-white font-medium transition">
+                            <i class="fa-solid fa-chart-pie w-5 text-blue-400"></i> Dashboard
+                        </a>
+                    </li>
+                    <li>
+                        <a href="#" onclick="switchDashView('dash-aduan-baru', this)" class="sidebar-link flex items-center justify-between px-3 py-2.5 rounded-lg hover:bg-white/5 transition text-slate-400">
+                            <div class="flex items-center gap-3">
+                                <i class="fa-solid fa-inbox w-5"></i> Aduan Baru
+                            </div>
+                            <span id="badge-aduan-baru" class="bg-red-500 text-white text-[10px] px-2 py-0.5 rounded-full font-bold hidden">0</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a href="#" onclick="switchDashView('dash-dalam-proses', this)" class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-white/5 transition text-slate-400">
+                            <i class="fa-solid fa-spinner w-5"></i> Dalam Proses
+                        </a>
+                    </li>
+                    <li>
+                        <a href="#" onclick="switchDashView('dash-selesai', this)" class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-white/5 transition text-slate-400">
+                            <i class="fa-solid fa-check-double w-5"></i> Selesai
+                        </a>
+                    </li>
+                </ul>
+
+                <div class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3 px-3 mt-8">Manajemen</div>
+                <ul class="space-y-1">
+                    <li>
+                        <a href="#" onclick="switchDashView('dash-warga', this)" class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-white/5 transition text-slate-400">
+                            <i class="fa-solid fa-users w-5"></i> Data Warga
+                        </a>
+                    </li>
+                    <li>
+                        <a href="#" onclick="switchDashView('dash-petugas', this)" class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-white/5 transition text-slate-400">
+                            <i class="fa-solid fa-user-tie w-5"></i> Petugas Lapangan
+                        </a>
+                    </li>
+                    <li>
+                        <a href="#" onclick="switchDashView('dash-laporan', this)" class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-white/5 transition text-slate-400">
+                            <i class="fa-solid fa-file-pdf w-5"></i> Laporan & Export
+                        </a>
+                    </li>
+                </ul>
+            </div>
+
+            <div class="absolute bottom-0 w-full p-4 border-t border-white/10">
+                <a href="#" onclick="doLogout()" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-slate-400 hover:text-white hover:bg-red-500/20 transition">
+                    <i class="fa-solid fa-right-from-bracket w-5 text-red-400"></i> Keluar
+                </a>
+            </div>
+        </aside>
+
+        <!-- Main Content Wrapper -->
+        <div class="ml-64 flex flex-col min-h-screen transition-all duration-300">
+            
+            <!-- Topbar -->
+            <header class="h-20 glass sticky top-0 z-30 flex items-center justify-between px-8">
+                <div class="flex items-center bg-white rounded-full px-4 py-2 w-96 border border-slate-200 shadow-sm focus-within:ring-2 focus-within:ring-primary focus-within:border-primary transition">
+                    <i class="fa-solid fa-search text-slate-400"></i>
+                    <input type="text" id="globalSearchInput" oninput="handleGlobalSearch(event)" placeholder="Pencarian Cepat: ID, Nama, NIK, Petugas..." class="bg-transparent border-none focus:outline-none ml-3 w-full text-sm">
+                </div>
+
+                <div class="flex items-center gap-6">
+                    <button class="relative text-slate-500 hover:text-dark transition">
+                        <i class="fa-regular fa-bell text-xl"></i>
+                        <span id="topbar-notif" class="absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-white text-[9px] font-bold flex items-center justify-center rounded-full border-2 border-white hidden">0</span>
+                    </button>
+                    <div class="h-8 w-px bg-slate-200"></div>
+                    <div class="flex items-center gap-3">
+                        <div class="text-right hidden md:block">
+                            <div class="text-sm font-bold text-dark" id="user-display-name">logicfunnel</div>
+                            <div class="text-xs text-slate-500" id="user-display-role">Operator</div>
+                        </div>
+                        <img src="https://ui-avatars.com/api/?name=User&background=0D8ABC&color=fff" id="user-display-img" alt="Profile" class="w-10 h-10 rounded-full shadow-sm">
+                    </div>
+                </div>
+            </header>
+
+            <main class="flex-1 p-8 relative">
+                
+                <!-- 1. DASHBOARD OVERVIEW -->
+                <div id="dash-overview" class="dash-view active">
+                    <div class="flex justify-between items-center mb-8">
+                        <div>
+                            <h2 class="text-2xl font-bold text-dark">Dashboard Overview</h2>
+                            <p class="text-slate-500 text-sm mt-1">Ringkasan performa penanganan aduan masyarakat secara Real-Time.</p>
+                        </div>
+                    </div>
+
+                    <!-- Stats Cards -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                        <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 relative overflow-hidden">
+                            <div class="absolute -right-4 -top-4 w-24 h-24 bg-blue-50 rounded-full opacity-50"></div>
+                            <div class="flex justify-between items-start relative z-10">
+                                <div>
+                                    <p class="text-sm font-medium text-slate-500 mb-1">Total Aduan Masuk</p>
+                                    <h3 class="text-3xl font-bold text-dark" id="stat-total">0</h3>
+                                </div>
+                                <div class="w-12 h-12 rounded-xl bg-blue-100 flex items-center justify-center text-blue-600 text-xl">
+                                    <i class="fa-solid fa-inbox"></i>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 relative overflow-hidden">
+                            <div class="absolute -right-4 -top-4 w-24 h-24 bg-amber-50 rounded-full opacity-50"></div>
+                            <div class="flex justify-between items-start relative z-10">
+                                <div>
+                                    <p class="text-sm font-medium text-slate-500 mb-1">Menunggu Verifikasi</p>
+                                    <h3 class="text-3xl font-bold text-dark" id="stat-verifikasi">0</h3>
+                                </div>
+                                <div class="w-12 h-12 rounded-xl bg-amber-100 flex items-center justify-center text-amber-600 text-xl">
+                                    <i class="fa-solid fa-clock"></i>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 relative overflow-hidden">
+                            <div class="absolute -right-4 -top-4 w-24 h-24 bg-indigo-50 rounded-full opacity-50"></div>
+                            <div class="flex justify-between items-start relative z-10">
+                                <div>
+                                    <p class="text-sm font-medium text-slate-500 mb-1">Sedang Diproses</p>
+                                    <h3 class="text-3xl font-bold text-dark" id="stat-diproses">0</h3>
+                                </div>
+                                <div class="w-12 h-12 rounded-xl bg-indigo-100 flex items-center justify-center text-indigo-600 text-xl">
+                                    <i class="fa-solid fa-gears"></i>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="bg-emerald-600 rounded-2xl p-6 shadow-lg shadow-emerald-600/20 text-white relative overflow-hidden">
+                            <div class="absolute -right-4 -top-4 w-32 h-32 bg-white/10 rounded-full"></div>
+                            <div class="absolute bottom-0 right-0 w-24 h-24 bg-white/10 rounded-tl-full"></div>
+                            <div class="flex justify-between items-start relative z-10">
+                                <div>
+                                    <p class="text-emerald-100 text-sm font-medium mb-1">Aduan Selesai</p>
+                                    <h3 class="text-3xl font-bold" id="stat-selesai">0</h3>
+                                </div>
+                                <div class="w-12 h-12 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center text-white text-xl">
+                                    <i class="fa-solid fa-check-double"></i>
+                                </div>
+                            </div>
+                            <div class="mt-4 flex items-center text-sm relative z-10">
+                                <div class="w-full bg-emerald-800/50 rounded-full h-1.5 mb-1 mr-2">
+                                    <div class="bg-white h-1.5 rounded-full transition-all duration-1000" id="stat-progress-bar" style="width: 0%"></div>
+                                </div>
+                                <span class="font-bold" id="stat-percent">0%</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        <div class="lg:col-span-1 bg-white rounded-2xl p-6 shadow-sm border border-slate-100">
+                            <h3 class="font-bold text-dark mb-4">Tren Aduan per Kategori</h3>
+                            <div class="relative h-64">
+                                <canvas id="categoryChart"></canvas>
+                            </div>
+                        </div>
+
+                        <div class="lg:col-span-2 bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden flex flex-col">
+                            <div class="p-6 border-b border-slate-100 flex justify-between items-center">
+                                <h3 class="font-bold text-dark">Aduan Terbaru (Keseluruhan)</h3>
+                                <button onclick="switchDashView('dash-aduan-baru', document.querySelectorAll('.sidebar-link')[1])" class="text-primary text-sm font-medium hover:underline">Lihat Detail</button>
+                            </div>
+                            <div class="overflow-x-auto flex-1">
+                                <table class="w-full text-left border-collapse">
+                                    <thead>
+                                        <tr class="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider">
+                                            <th class="p-4 font-medium">ID & Waktu</th>
+                                            <th class="p-4 font-medium">Pelapor</th>
+                                            <th class="p-4 font-medium">Kategori & Judul</th>
+                                            <th class="p-4 font-medium">Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="text-sm divide-y divide-slate-100" id="tableBody-overview">
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. DASHBOARD: ADUAN BARU -->
+                <div id="dash-aduan-baru" class="dash-view">
+                    <div class="mb-8">
+                        <h2 class="text-2xl font-bold text-dark">Aduan Baru Masuk</h2>
+                        <p class="text-slate-500 text-sm mt-1">Daftar pengaduan yang menunggu untuk diverifikasi oleh admin.</p>
+                    </div>
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider">
+                                    <th class="p-4 font-medium">ID & Waktu</th>
+                                    <th class="p-4 font-medium">Pelapor</th>
+                                    <th class="p-4 font-medium">Kategori & Judul</th>
+                                    <th class="p-4 font-medium">Status</th>
+                                    <th class="p-4 font-medium text-right action-header">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody class="text-sm divide-y divide-slate-100" id="tableBody-baru">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- 3. DASHBOARD: DALAM PROSES -->
+                <div id="dash-dalam-proses" class="dash-view">
+                    <div class="mb-8">
+                        <h2 class="text-2xl font-bold text-dark">Sedang Diproses</h2>
+                        <p class="text-slate-500 text-sm mt-1">Daftar pengaduan yang sedang dikerjakan oleh petugas lapangan.</p>
+                    </div>
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider">
+                                    <th class="p-4 font-medium">ID & Waktu</th>
+                                    <th class="p-4 font-medium">Pelapor</th>
+                                    <th class="p-4 font-medium">Kategori & Judul</th>
+                                    <th class="p-4 font-medium">Status</th>
+                                    <th class="p-4 font-medium text-right action-header">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody class="text-sm divide-y divide-slate-100" id="tableBody-proses">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- 4. DASHBOARD: SELESAI -->
+                <div id="dash-selesai" class="dash-view">
+                    <div class="mb-8">
+                        <h2 class="text-2xl font-bold text-dark">Aduan Selesai</h2>
+                        <p class="text-slate-500 text-sm mt-1">Daftar pengaduan yang telah rampung dan diselesaikan.</p>
+                    </div>
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider">
+                                    <th class="p-4 font-medium">ID & Waktu</th>
+                                    <th class="p-4 font-medium">Pelapor</th>
+                                    <th class="p-4 font-medium">Kategori & Judul</th>
+                                    <th class="p-4 font-medium">Status</th>
+                                    <th class="p-4 font-medium text-right action-header">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody class="text-sm divide-y divide-slate-100" id="tableBody-selesai">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- 5. DASHBOARD: DATA WARGA -->
+                <div id="dash-warga" class="dash-view">
+                    <div class="mb-8">
+                        <h2 class="text-2xl font-bold text-dark">Database Warga Pelapor</h2>
+                        <p class="text-slate-500 text-sm mt-1">Data warga yang pernah melakukan pengajuan melalui LaporApp (Disinkronkan secara Real-Time).</p>
+                    </div>
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider">
+                                    <th class="p-4 font-medium">Nama Warga</th>
+                                    <th class="p-4 font-medium">NIK</th>
+                                    <th class="p-4 font-medium">Kontak</th>
+                                    <th class="p-4 font-medium">Waktu Melapor</th>
+                                </tr>
+                            </thead>
+                            <tbody class="text-sm divide-y divide-slate-100" id="tableBody-warga">
+                                <!-- Render tabel otomatis via JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- 6. DASHBOARD: PETUGAS -->
+                <div id="dash-petugas" class="dash-view">
+                    <div class="mb-8 flex justify-between items-center">
+                        <div>
+                            <h2 class="text-2xl font-bold text-dark">Petugas Lapangan</h2>
+                            <p class="text-slate-500 text-sm mt-1">Daftar dan manajemen akun petugas untuk penanganan lapangan.</p>
+                        </div>
+                        <button id="btn-tambah-petugas" onclick="openTambahPetugasModal()" class="bg-primary text-white px-4 py-2 rounded-lg text-sm font-medium shadow-sm hover:bg-blue-800 transition"><i class="fa-solid fa-plus mr-2"></i> Tambah Petugas</button>
+                    </div>
+                    <div id="petugas-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                        <!-- Konten di-render otomatis dari mockUsers oleh JS -->
+                    </div>
+                </div>
+
+                <!-- 7. DASHBOARD: LAPORAN -->
+                <div id="dash-laporan" class="dash-view">
+                    <div class="mb-8">
+                        <h2 class="text-2xl font-bold text-dark">Export & Laporan Resmi</h2>
+                        <p class="text-slate-500 text-sm mt-1">Unduh rekapitulasi data atau buat dokumen surat pemerintah resmi berdasarkan pengaduan warga.</p>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-8 border-l-4 border-l-primary md:col-span-1 flex flex-col justify-between">
+                            <div>
+                                <i class="fa-solid fa-print text-4xl text-primary mb-4"></i>
+                                <h3 class="text-lg font-bold text-dark mb-2">Cetak Surat Resmi</h3>
+                                <p class="text-sm text-slate-500 mb-4">Buat dokumen balasan/laporan dengan Kop Surat Pemerintah Daerah.</p>
+                            </div>
+                            <button onclick="openSuratModal()" class="w-full bg-primary text-white font-medium py-2 rounded-lg hover:bg-blue-800 transition">Buat Surat</button>
+                        </div>
+                        <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-8 border-l-4 border-l-red-500 md:col-span-1 flex flex-col justify-between">
+                            <div>
+                                <i class="fa-solid fa-file-pdf text-4xl text-red-500 mb-4"></i>
+                                <h3 class="text-lg font-bold text-dark mb-2">Export ke PDF</h3>
+                                <p class="text-sm text-slate-500 mb-4">Cetak tabel rekapitulasi data aduan dalam format dokumen PDF.</p>
+                            </div>
+                            <button onclick="exportToPDF()" class="w-full border border-slate-200 text-slate-700 font-medium py-2 rounded-lg hover:bg-slate-50 transition flex items-center justify-center gap-2">
+                                <i class="fa-solid fa-download"></i> Download PDF
+                            </button>
+                        </div>
+                        <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-8 border-l-4 border-l-emerald-500 md:col-span-1 flex flex-col justify-between">
+                            <div>
+                                <i class="fa-solid fa-file-excel text-4xl text-emerald-500 mb-4"></i>
+                                <h3 class="text-lg font-bold text-dark mb-2">Export ke Excel</h3>
+                                <p class="text-sm text-slate-500 mb-4">Unduh raw data (CSV) untuk keperluan analisis data lebih lanjut.</p>
+                            </div>
+                            <button onclick="exportToExcel()" class="w-full border border-slate-200 text-slate-700 font-medium py-2 rounded-lg hover:bg-slate-50 transition flex items-center justify-center gap-2">
+                                <i class="fa-solid fa-download"></i> Download Excel
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+            </main>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- VIEW: PREVIEW CETAK SURAT RESMI            -->
+    <!-- ========================================== -->
+    <div id="view-print" class="spa-view bg-slate-200 min-h-screen py-10 relative">
+        <!-- Action bar for preview mode (not printed) -->
+        <div class="no-print max-w-4xl mx-auto mb-6 flex justify-between items-center bg-white p-4 rounded-xl shadow-md border border-slate-300">
+            <div>
+                <h3 class="font-bold text-dark"><i class="fa-solid fa-pen-to-square text-primary mr-2"></i> Mode Edit & Pratinjau Surat</h3>
+                <p class="text-xs text-slate-500">Klik pada teks dokumen di bawah untuk menyesuaikan kalimat sebelum dicetak.</p>
+            </div>
+            <div class="flex gap-3">
+                <button onclick="closePrintPreview()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-lg font-medium transition">
+                    <i class="fa-solid fa-arrow-left mr-2"></i> Kembali
+                </button>
+                <button onclick="executePrint()" class="bg-primary hover:bg-blue-800 text-white px-6 py-2 rounded-lg font-bold transition flex items-center gap-2 shadow-sm">
+                    <i class="fa-solid fa-print"></i> Cetak Dokumen
+                </button>
+            </div>
+        </div>
+
+        <!-- The Paper (Printed Area) -->
+        <div id="print-view" class="bg-white text-black p-12 mx-auto max-w-4xl shadow-2xl relative min-h-[1122px]"> <!-- A4 rough min-height -->
+            <!-- Kop Surat -->
+            <div class="flex items-center justify-between border-b-4 border-double border-black pb-4 mb-6">
+                <div class="w-24 text-center">
+                    <i class="fa-solid fa-shield-halved text-5xl text-black"></i>
+                </div>
+                <div class="flex-1 text-center px-4 editable-print" contenteditable="true">
+                    <h1 class="text-xl font-bold uppercase tracking-wide">Pemerintah Daerah Kabupaten/Kota</h1>
+                    <h2 class="text-2xl font-extrabold uppercase tracking-wider">Dinas Pelayanan Terpadu LaporApp</h2>
+                    <p class="text-sm mt-1">Jl. Pusat Pemerintahan No. 1, Kompleks Perkantoran Daerah 12345</p>
+                    <p class="text-sm">Telepon: (021) 123-4567 | Email: halo@logicfunnel</p>
+                </div>
+                <div class="w-24"></div> <!-- Spacer untuk alignment -->
+            </div>
+
+            <!-- Nomor & Hal -->
+            <div class="flex justify-between mb-8 text-sm">
+                <div>
+                    <p>Nomor &nbsp;&nbsp;&nbsp;: <span id="printNoSurat" class="font-bold editable-print" contenteditable="true"></span></p>
+                    <p>Lampiran : <span class="editable-print" contenteditable="true">1 (satu) berkas data laporan</span></p>
+                    <p>Hal &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: <strong class="editable-print" contenteditable="true">Tindak Lanjut Pengaduan Warga</strong></p>
+                </div>
+                <div class="text-right">
+                    <p>Tanggal: <span id="printTanggal" class="font-bold editable-print" contenteditable="true"></span></p>
+                </div>
+            </div>
+
+            <!-- Isi Surat -->
+            <div class="mb-8 text-justify leading-relaxed">
+                <p class="mb-4 editable-print" contenteditable="true">Yth. Pimpinan Instansi Terkait / Tim Satgas Lapangan</p>
+                <p class="mb-4 editable-print" contenteditable="true">Berdasarkan data laporan pengaduan masyarakat yang masuk ke sistem digital LaporApp, dengan ini kami meneruskan rincian laporan untuk segera ditindaklanjuti secara seksama dengan rincian data sebagai berikut:</p>
+                
+                <table class="w-full mb-4 border border-black text-sm">
+                    <tbody>
+                        <tr class="border-b border-black">
+                            <td class="p-2 w-1/3 font-bold border-r border-black">ID Pengaduan</td>
+                            <td class="p-2 editable-print" contenteditable="true" id="printId"></td>
+                        </tr>
+                        <tr class="border-b border-black">
+                            <td class="p-2 font-bold border-r border-black">Nama Pelapor</td>
+                            <td class="p-2 editable-print" contenteditable="true" id="printNama"></td>
+                        </tr>
+                        <tr class="border-b border-black">
+                            <td class="p-2 font-bold border-r border-black">Kategori Aduan</td>
+                            <td class="p-2 editable-print" contenteditable="true" id="printKategori"></td>
+                        </tr>
+                        <tr class="border-b border-black">
+                            <td class="p-2 font-bold border-r border-black">Judul Laporan</td>
+                            <td class="p-2 editable-print" contenteditable="true" id="printJudul"></td>
+                        </tr>
+                        <tr>
+                            <td class="p-2 font-bold border-r border-black">Status Terkini</td>
+                            <td class="p-2 font-bold uppercase editable-print" contenteditable="true" id="printStatus"></td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <p class="editable-print" contenteditable="true">Demikian surat penerusan pengaduan ini dibuat agar dapat diproses sebagaimana mestinya sesuai dengan Standard Operating Procedure (SOP) yang berlaku. Atas perhatian dan kerjasamanya, kami ucapkan terima kasih.</p>
+            </div>
+
+            <!-- Tanda Tangan -->
+            <div class="flex justify-end mt-16">
+                <div class="text-center w-64 editable-print" contenteditable="true">
+                    <p class="mb-20">Mengetahui,</p>
+                    <p class="font-bold underline" id="printTtdNama"></p>
+                    <p class="text-sm">Operator Sistem LaporApp</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- MODAL EDIT STATUS PENGADUAN -->
+    <div id="statusModal" class="fixed inset-0 z-[100] hidden items-center justify-center">
+        <div class="absolute inset-0 bg-dark/60 backdrop-blur-sm" onclick="closeStatusModal()"></div>
+        <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 m-4 animate-fade-in">
+            <button onclick="closeStatusModal()" class="absolute top-4 right-4 text-slate-400 hover:text-dark">
+                <i class="fa-solid fa-xmark text-xl"></i>
+            </button>
+            <h3 class="text-lg font-bold text-dark mb-4 border-b border-slate-100 pb-2">Update Status Aduan</h3>
+            <form onsubmit="saveStatus(event)">
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-slate-700 mb-2">Ubah status menjadi:</label>
+                    <select id="editStatusSelect" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-primary focus:border-primary bg-slate-50 transition appearance-none">
+                        <option value="Baru">Baru</option>
+                        <option value="Verifikasi">Verifikasi</option>
+                        <option value="Diproses">Diproses</option>
+                        <option value="Selesai">Selesai</option>
+                    </select>
+                </div>
+                <button type="submit" class="w-full bg-primary hover:bg-blue-800 text-white py-2.5 rounded-xl font-bold transition">Simpan Perubahan</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL TAMBAH PETUGAS -->
+    <div id="tambahPetugasModal" class="fixed inset-0 z-[100] hidden items-center justify-center">
+        <div class="absolute inset-0 bg-dark/60 backdrop-blur-sm" onclick="closeTambahPetugasModal()"></div>
+        <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-md p-8 m-4 animate-fade-in">
+            <button onclick="closeTambahPetugasModal()" class="absolute top-4 right-4 text-slate-400 hover:text-dark">
+                <i class="fa-solid fa-xmark text-xl"></i>
+            </button>
+            <div class="text-center mb-6">
+                <i class="fa-solid fa-user-plus text-3xl text-primary mb-2"></i>
+                <h3 class="text-2xl font-bold text-dark">Tambah Akun Petugas</h3>
+                <p class="text-slate-500 text-sm">Buat kredensial login bagi petugas lapangan baru.</p>
+            </div>
+            <form onsubmit="savePetugas(event)">
+                <div class="space-y-4 mb-6">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">Nama / Peran Instansi</label>
+                        <input type="text" id="petugasName" required class="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white transition" placeholder="Cth: Satpol PP / Budi - Guru">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">Divisi / Penugasan</label>
+                        <select id="petugasUnit" required class="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white transition appearance-none">
+                            <option value="Penertiban & Keamanan">Penertiban & Keamanan</option>
+                            <option value="Pemerintah Setempat">Pemerintah Setempat</option>
+                            <option value="Dinas Pendidikan">Dinas Pendidikan</option>
+                            <option value="Mediasi & Sosial">Mediasi & Sosial</option>
+                            <option value="Dinas Teknis (PU, DLH, dll)">Dinas Teknis (PU, DLH, dll)</option>
+                        </select>
+                    </div>
+                    <div class="border-t border-slate-100 pt-4 mt-2">
+                        <label class="block text-sm font-medium text-slate-700 mb-1">Username Login Baru</label>
+                        <input type="text" id="petugasUsername" required class="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white transition" placeholder="Buat username tanpa spasi">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">Password</label>
+                        <input type="password" id="petugasPassword" required class="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white transition" placeholder="Minimal 6 karakter">
+                    </div>
+                </div>
+                <button type="submit" class="w-full bg-dark hover:bg-slate-800 text-white py-3.5 rounded-xl font-bold transition flex justify-center items-center gap-2">
+                    <i class="fa-solid fa-save"></i> Simpan Akun
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL HAPUS PETUGAS (KONFIRMASI CUSTOM) -->
+    <div id="deleteConfirmModal" class="fixed inset-0 z-[100] hidden items-center justify-center">
+        <div class="absolute inset-0 bg-dark/60 backdrop-blur-sm" onclick="closeDeleteConfirmModal()"></div>
+        <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 m-4 animate-fade-in text-center">
+            <div class="w-16 h-16 rounded-full bg-red-100 flex items-center justify-center text-red-500 text-3xl mx-auto mb-4">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <h3 class="text-xl font-bold text-dark mb-2">Hapus Petugas?</h3>
+            <p class="text-sm text-slate-500 mb-6 leading-relaxed">Apakah Anda yakin ingin menghapus petugas <strong id="delPetugasUsername" class="text-dark"></strong>? Akses loginnya akan segera dibatalkan secara permanen.</p>
+            <div class="flex gap-3">
+                <button onclick="closeDeleteConfirmModal()" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 py-2.5 rounded-xl font-bold transition">Batal</button>
+                <button onclick="confirmDeletePetugas()" class="flex-1 bg-red-500 hover:bg-red-600 text-white py-2.5 rounded-xl font-bold transition shadow-lg shadow-red-500/30">Ya, Hapus</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL BUAT SURAT LAPORAN -->
+    <div id="suratModal" class="fixed inset-0 z-[100] hidden items-center justify-center">
+        <div class="absolute inset-0 bg-dark/60 backdrop-blur-sm" onclick="closeSuratModal()"></div>
+        <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-lg p-8 m-4 animate-fade-in">
+            <button onclick="closeSuratModal()" class="absolute top-4 right-4 text-slate-400 hover:text-dark">
+                <i class="fa-solid fa-xmark text-xl"></i>
+            </button>
+            <div class="text-center mb-6">
+                <i class="fa-solid fa-file-signature text-3xl text-primary mb-2"></i>
+                <h3 class="text-2xl font-bold text-dark">Buat Surat Laporan</h3>
+                <p class="text-slate-500 text-sm">Pilih aduan untuk di-generate menjadi surat resmi daerah.</p>
+            </div>
+            <form onsubmit="generatePrintSurat(event)">
+                <div class="space-y-4 mb-6">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">Pilih ID Aduan</label>
+                        <select id="suratAduanId" required class="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 transition appearance-none">
+                            <option value="">-- Pilih Data --</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">Nomor Surat</label>
+                        <input type="text" id="suratNo" required class="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 transition" placeholder="Cth: 100/LPR/2026">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">Pejabat Penandatangan</label>
+                        <input type="text" id="suratPejabat" required class="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 transition" placeholder="Nama Pejabat">
+                    </div>
+                </div>
+                <button type="submit" class="w-full bg-dark hover:bg-slate-800 text-white py-3.5 rounded-xl font-bold transition flex justify-center items-center gap-2">
+                    <i class="fa-solid fa-file-invoice"></i> Buat & Tinjau Surat
+                </button>
+            </form>
+        </div>
+    </div>
+
+
+    <!-- Scripts -->
+    <script>
+        // --- 1. STATE & DATA MOCKUP ---
+        let mockComplaints = [];
+        let mockWarga = []; 
+        let chartInstance = null;
+        let currentEditId = null; 
+        
+        let globalSearchQuery = ""; // Menyimpan kata kunci pencarian real-time
+        let userToDelete = null; // Menyimpan ID petugas yang akan dihapus via Modal
+
+        // Akun Default (Hardcoded Admin Operator & Petugas Lapangan Awal)
+        let mockUsers = [
+            { username: 'admin', password: 'admin123', role: 'Operator', name: 'logicfunnel', unit: 'Pusat' },
+            { username: 'satpol', password: '123', role: 'Petugas', name: 'Satpol PP', unit: 'Penertiban & Keamanan' },
+            { username: 'aparat', password: '123', role: 'Petugas', name: 'Aparat Daerah', unit: 'Pemerintah Setempat' },
+            { username: 'guru', password: '123', role: 'Petugas', name: 'Guru Pendamping', unit: 'Dinas Pendidikan' },
+            { username: 'tokoh', password: '123', role: 'Petugas', name: 'Tokoh Masyarakat', unit: 'Mediasi & Sosial' }
+        ];
+        let currentUser = null; // Menyimpan sesi user saat ini
+
+
+        // --- 2. FLOATING TOAST NOTIFICATION ---
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const bgColor = type === 'success' ? 'bg-emerald-500' : (type === 'error' ? 'bg-red-500' : 'bg-blue-500');
+            const icon = type === 'success' ? 'fa-check-circle' : (type === 'error' ? 'fa-circle-xmark' : 'fa-info-circle');
+
+            toast.className = `flex items-center gap-3 text-white px-6 py-4 rounded-xl shadow-lg transform transition-all duration-300 translate-x-full opacity-0 ${bgColor}`;
+            toast.innerHTML = `<i class="fa-solid ${icon} text-xl"></i><div class="font-medium text-sm">${message}</div>`;
+
+            container.appendChild(toast);
+
+            setTimeout(() => { toast.classList.remove('translate-x-full', 'opacity-0'); }, 10);
+            setTimeout(() => {
+                toast.classList.add('translate-x-full', 'opacity-0');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        // --- 3. VIEW & ROLE MANAGEMENT ---
+        function showView(viewId) {
+            document.querySelectorAll('.spa-view').forEach(el => el.classList.remove('active'));
+            document.getElementById(viewId).classList.add('active');
+            
+            if (viewId === 'view-dashboard') {
+                updateDashboardData();
+                applyRoleRestrictions();
+            }
+        }
+
+        function switchDashView(viewId, sidebarEl) {
+            document.querySelectorAll('.dash-view').forEach(el => el.classList.remove('active'));
+            document.getElementById(viewId).classList.add('active');
+            
+            if(sidebarEl) {
+                document.querySelectorAll('.sidebar-link').forEach(el => {
+                    el.classList.remove('bg-primary/20', 'text-white', 'font-medium');
+                    el.classList.add('hover:bg-white/5', 'text-slate-400');
+                });
+                sidebarEl.classList.remove('hover:bg-white/5', 'text-slate-400');
+                sidebarEl.classList.add('bg-primary/20', 'text-white', 'font-medium');
+            }
+
+            if(viewId === 'dash-aduan-baru') renderTable(['Baru', 'Verifikasi'], 'tableBody-baru');
+            if(viewId === 'dash-dalam-proses') renderTable(['Diproses'], 'tableBody-proses');
+            if(viewId === 'dash-selesai') renderTable(['Selesai'], 'tableBody-selesai');
+            if(viewId === 'dash-overview') renderTable(null, 'tableBody-overview'); 
+            if(viewId === 'dash-warga') renderWargaTable();
+            if(viewId === 'dash-petugas') renderPetugasGrid();
+            
+            applyRoleRestrictions(); // Penting: jalankan ulang aturan Hak Akses tiap ganti menu
+        }
+
+        function applyRoleRestrictions() {
+            if(!currentUser) return;
+            const isOperator = currentUser.role === 'Operator';
+            
+            // Tombol tambah petugas hanya untuk Operator
+            const btnTambahPetugas = document.getElementById('btn-tambah-petugas');
+            if(btnTambahPetugas) btnTambahPetugas.style.display = isOperator ? 'flex' : 'none';
+
+            // Kolom Aksi di Tabel (Th & Td) hanya untuk Operator
+            document.querySelectorAll('.action-header, .action-cell').forEach(el => {
+                el.style.display = isOperator ? 'table-cell' : 'none';
+            });
+            
+            // Tombol Hapus Petugas hanya untuk Operator
+            document.querySelectorAll('.btn-delete-petugas').forEach(el => {
+                el.style.display = isOperator ? 'block' : 'none';
+            });
+        }
+
+
+        // --- 4. REAL-TIME DATA & RENDERING (DENGAN FILTER SEARCH) ---
+        function handleGlobalSearch(e) {
+            globalSearchQuery = e.target.value.toLowerCase();
+            updateDashboardData();
+            // Panggil paksa render tabel tambahan jika sedang ada di tab tersebut
+            renderWargaTable();
+            renderPetugasGrid();
+        }
+
+        function updateDashboardData() {
+            const total = mockComplaints.length;
+            const verifikasi = mockComplaints.filter(c => c.status === 'Baru' || c.status === 'Verifikasi').length;
+            const diproses = mockComplaints.filter(c => c.status === 'Diproses').length;
+            const selesai = mockComplaints.filter(c => c.status === 'Selesai').length;
+
+            // Update Statistik Dashboard
+            document.getElementById('stat-total').innerText = total;
+            document.getElementById('stat-verifikasi').innerText = verifikasi;
+            document.getElementById('stat-diproses').innerText = diproses;
+            document.getElementById('stat-selesai').innerText = selesai;
+            
+            // Update Statistik Landing Page (Publik)
+            document.getElementById('public-stat-total').innerText = total;
+            document.getElementById('public-stat-verifikasi').innerText = verifikasi;
+            document.getElementById('public-stat-diproses').innerText = diproses;
+            document.getElementById('public-stat-selesai').innerText = selesai;
+
+            const percent = total === 0 ? 0 : Math.round((selesai / total) * 100);
+            document.getElementById('stat-percent').innerText = percent + '%';
+            document.getElementById('stat-progress-bar').style.width = percent + '%';
+
+            const badgeSidebar = document.getElementById('badge-aduan-baru');
+            const badgeTopbar = document.getElementById('topbar-notif');
+            
+            if(verifikasi > 0) {
+                badgeSidebar.innerText = verifikasi;
+                badgeTopbar.innerText = verifikasi;
+                badgeSidebar.classList.remove('hidden');
+                badgeTopbar.classList.remove('hidden');
+            } else {
+                badgeSidebar.classList.add('hidden');
+                badgeTopbar.classList.add('hidden');
+            }
+
+            renderTable(null, 'tableBody-overview');
+            renderTable(['Baru', 'Verifikasi'], 'tableBody-baru');
+            renderTable(['Diproses'], 'tableBody-proses');
+            renderTable(['Selesai'], 'tableBody-selesai');
+            updateChartData();
+            applyRoleRestrictions();
+        }
+
+        function renderTable(statusFilterArray, targetElementId) {
+            const tbody = document.getElementById(targetElementId);
+            if(!tbody) return;
+            
+            tbody.innerHTML = '';
+            let filteredData = mockComplaints;
+            
+            // 1. Filter by Status Tab
+            if(statusFilterArray) {
+                filteredData = filteredData.filter(item => statusFilterArray.includes(item.status));
+            }
+
+            // 2. Filter by Global Search (Real-time)
+            if(globalSearchQuery) {
+                filteredData = filteredData.filter(item => 
+                    item.id.toLowerCase().includes(globalSearchQuery) ||
+                    item.name.toLowerCase().includes(globalSearchQuery) ||
+                    item.title.toLowerCase().includes(globalSearchQuery) ||
+                    item.category.toLowerCase().includes(globalSearchQuery) ||
+                    item.status.toLowerCase().includes(globalSearchQuery)
+                );
+            }
+
+            if(filteredData.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="p-8 text-center text-slate-400 italic">Belum ada data tersedia.</td></tr>`;
+                return;
+            }
+            
+            filteredData.forEach(item => {
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-slate-50 transition';
+                const isOverview = targetElementId === 'tableBody-overview';
+                
+                let html = `
+                    <td class="p-4">
+                        <div class="font-bold text-dark">${item.id}</div>
+                        <div class="text-xs text-slate-500">${item.date}</div>
+                    </td>
+                    <td class="p-4 text-dark font-medium">${item.name}</td>
+                    <td class="p-4">
+                        <div class="text-xs font-semibold text-primary mb-1">${item.category}</div>
+                        <div class="text-dark truncate max-w-[200px]">${item.title}</div>
+                    </td>
+                    <td class="p-4">
+                        <span class="px-3 py-1 rounded-full text-xs font-bold ${item.statusClass}">${item.status}</span>
+                    </td>
+                `;
+
+                if(!isOverview) {
+                    html += `
+                    <td class="p-4 text-right action-cell">
+                        <button onclick="openStatusModal('${item.id}')" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-primary hover:text-white text-slate-600 transition inline-flex items-center justify-center" title="Ubah Status">
+                            <i class="fa-solid fa-pen-to-square text-xs"></i>
+                        </button>
+                    </td>`;
+                }
+
+                tr.innerHTML = html;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function renderWargaTable() {
+            const tbody = document.getElementById('tableBody-warga');
+            if(!tbody) return;
+            tbody.innerHTML = '';
+
+            let filteredWarga = mockWarga;
+            
+            // Filter by Global Search
+            if(globalSearchQuery) {
+                filteredWarga = filteredWarga.filter(w => 
+                    w.name.toLowerCase().includes(globalSearchQuery) ||
+                    w.nik.toLowerCase().includes(globalSearchQuery) ||
+                    w.hp.toLowerCase().includes(globalSearchQuery)
+                );
+            }
+
+            if(filteredWarga.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="4" class="p-8 text-center text-slate-400 italic">Belum ada data warga pelapor.</td></tr>`;
+                return;
+            }
+
+            filteredWarga.forEach(warga => {
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-slate-50 transition';
+                tr.innerHTML = `
+                    <td class="p-4"><div class="font-bold text-dark">${warga.name}</div></td>
+                    <td class="p-4 font-medium text-slate-600">${warga.nik}</td>
+                    <td class="p-4">
+                        <div class="text-sm"><i class="fa-brands fa-whatsapp text-emerald-500 mr-1"></i> ${warga.hp}</div>
+                        <div class="text-xs text-slate-500">${warga.email || '-'}</div>
+                    </td>
+                    <td class="p-4 text-slate-500 text-sm">${warga.date}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function renderPetugasGrid() {
+            const grid = document.getElementById('petugas-grid');
+            if(!grid) return;
+            grid.innerHTML = '';
+            
+            // Hanya tampilkan yang rol-nya "Petugas"
+            let petugasList = mockUsers.filter(u => u.role === 'Petugas');
+
+            // Filter by Global Search
+            if(globalSearchQuery) {
+                petugasList = petugasList.filter(p => 
+                    p.name.toLowerCase().includes(globalSearchQuery) ||
+                    p.username.toLowerCase().includes(globalSearchQuery) ||
+                    p.unit.toLowerCase().includes(globalSearchQuery)
+                );
+            }
+            
+            if(petugasList.length === 0) {
+                grid.innerHTML = `<div class="col-span-full p-8 text-center text-slate-400 italic">Petugas tidak ditemukan.</div>`;
+                return;
+            }
+
+            petugasList.forEach((p, idx) => {
+                const colors = ['1e40af', '3b82f6', 'f59e0b', '10b981', 'ef4444', '8b5cf6'];
+                const color = colors[idx % colors.length];
+                
+                // Cek Operator untuk tombol hapus
+                let isOp = currentUser && currentUser.role === 'Operator';
+                let deleteHtml = isOp ? `<button onclick="deletePetugas('${p.username}')" class="btn-delete-petugas absolute top-3 right-3 text-slate-300 hover:text-red-500 transition cursor-pointer" title="Hapus Petugas"><i class="fa-solid fa-trash"></i></button>` : '';
+
+                grid.innerHTML += `
+                    <div class="relative bg-white rounded-2xl shadow-sm border border-slate-100 p-6 flex flex-col items-center text-center gap-3 animate-fade-in">
+                        ${deleteHtml}
+                        <img src="https://ui-avatars.com/api/?name=${encodeURIComponent(p.name)}&background=${color}&color=fff" class="w-16 h-16 rounded-full shadow-sm">
+                        <div>
+                            <h4 class="font-bold text-dark">${p.name}</h4>
+                            <p class="text-xs text-slate-500 mb-2">${p.unit}</p>
+                            <span class="bg-emerald-100 text-emerald-700 text-[10px] px-3 py-1 rounded-full font-bold">Aktif (@${p.username})</span>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+
+        // --- LOGIKA HAPUS PETUGAS (MODAL CUSTOM) ---
+        function deletePetugas(username) {
+            userToDelete = username;
+            document.getElementById('delPetugasUsername').innerText = '@' + username;
+            document.getElementById('deleteConfirmModal').classList.remove('hidden');
+            document.getElementById('deleteConfirmModal').classList.add('flex');
+        }
+
+        function closeDeleteConfirmModal() {
+            userToDelete = null;
+            document.getElementById('deleteConfirmModal').classList.add('hidden');
+            document.getElementById('deleteConfirmModal').classList.remove('flex');
+        }
+
+        function confirmDeletePetugas() {
+            if(userToDelete) {
+                mockUsers = mockUsers.filter(u => u.username !== userToDelete);
+                renderPetugasGrid();
+                showToast(`Akses login petugas @${userToDelete} berhasil dicabut.`, 'success');
+                closeDeleteConfirmModal();
+            }
+        }
+
+        // --- PUBLIC FORM SUBMISSION & SUCCESS MODAL ---
+        function submitForm(e) {
+            e.preventDefault();
+            const btn = e.target.querySelector('button[type="submit"]');
+            const originalText = btn.innerHTML;
+            btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Mengirim Data...';
+            
+            setTimeout(() => {
+                btn.innerHTML = '<i class="fa-solid fa-check"></i> Berhasil Terkirim!';
+                btn.classList.replace('bg-primary', 'bg-emerald-500');
+                btn.classList.replace('hover:bg-blue-800', 'hover:bg-emerald-600');
+                
+                const randomId = 'LPR-' + Math.floor(100000 + Math.random() * 900000);
+                const valName = document.getElementById('formName').value;
+                const valNik = document.getElementById('formNik').value;
+                const valHp = document.getElementById('formHp').value;
+                const valEmail = document.getElementById('formEmail').value;
+                const valTitle = document.getElementById('formTitle').value;
+                const valCat = document.getElementById('formCategory').value || 'Lainnya';
+                
+                const now = new Date();
+                const timeString = now.getHours() + ':' + String(now.getMinutes()).padStart(2, '0');
+
+                mockComplaints.unshift({
+                    id: randomId,
+                    date: 'Hari ini, ' + timeString,
+                    name: valName,
+                    category: valCat,
+                    title: valTitle,
+                    status: 'Baru',
+                    statusClass: 'bg-red-100 text-red-700'
+                });
+
+                mockWarga.unshift({
+                    name: valName,
+                    nik: valNik,
+                    hp: valHp,
+                    email: valEmail,
+                    date: 'Hari ini, ' + timeString
+                });
+
+                updateDashboardData();
+                
+                // Show Success Modal instead of Toast
+                document.getElementById('generatedTicketId').value = randomId;
+                document.getElementById('submitSuccessModal').classList.remove('hidden');
+                document.getElementById('submitSuccessModal').classList.add('flex');
+
+                e.target.reset();
+                
+                setTimeout(() => {
+                    btn.innerHTML = originalText;
+                    btn.classList.replace('bg-emerald-500', 'bg-primary');
+                    btn.classList.replace('hover:bg-emerald-600', 'hover:bg-blue-800');
+                }, 2000);
+            }, 1000);
+        }
+
+        function closeSubmitSuccessModal() {
+            document.getElementById('submitSuccessModal').classList.add('hidden');
+            document.getElementById('submitSuccessModal').classList.remove('flex');
+        }
+
+        function copyGeneratedTicket() {
+            const copyText = document.getElementById("generatedTicketId");
+            copyText.select();
+            copyText.setSelectionRange(0, 99999); /* For mobile devices */
+            
+            // Try modern clipboard API first
+            if (navigator.clipboard) {
+                navigator.clipboard.writeText(copyText.value).then(() => {
+                    showToast("Nomor Tiket berhasil disalin!", "info");
+                }).catch(err => {
+                    // fallback
+                    document.execCommand("copy");
+                    showToast("Nomor Tiket berhasil disalin!", "info");
+                });
+            } else {
+                // Fallback for older browsers
+                document.execCommand("copy");
+                showToast("Nomor Tiket berhasil disalin!", "info");
+            }
+        }
+
+        function jumpToTracking() {
+            const ticketId = document.getElementById('generatedTicketId').value;
+            closeSubmitSuccessModal();
+            document.getElementById('trackInput').value = ticketId;
+            document.getElementById('tracking').scrollIntoView({ behavior: 'smooth' });
+            setTimeout(() => {
+                trackAduan();
+            }, 500); // Tunggu scroll selesai lalu panggil tracking otomatis
+        }
+
+
+        // Chart.js Update
+        function updateChartData() {
+            const ctx = document.getElementById('categoryChart').getContext('2d');
+            const cInfo = mockComplaints.filter(c=>c.category==='Infrastruktur').length;
+            const cKebersihan = mockComplaints.filter(c=>c.category==='Kebersihan').length;
+            const cPelayanan = mockComplaints.filter(c=>c.category==='Pelayanan').length;
+            const cKeamanan = mockComplaints.filter(c=>c.category==='Keamanan').length;
+            const cLainnya = mockComplaints.filter(c=>c.category==='Lainnya').length;
+
+            const chartDataArray = [cInfo, cKebersihan, cPelayanan, cKeamanan, cLainnya];
+            const isEmpty = chartDataArray.every(v => v === 0);
+
+            if(chartInstance) {
+                chartInstance.data.datasets[0].data = isEmpty ? [1] : chartDataArray;
+                chartInstance.data.datasets[0].backgroundColor = isEmpty ? ['#e2e8f0'] : ['#3b82f6', '#f59e0b', '#10b981', '#ef4444', '#94a3b8'];
+                chartInstance.update();
+            } else {
+                chartInstance = new Chart(ctx, {
+                    type: 'doughnut',
+                    data: {
+                        labels: isEmpty ? ['Belum ada data'] : ['Infrastruktur', 'Kebersihan', 'Pelayanan', 'Keamanan', 'Lainnya'],
+                        datasets: [{
+                            data: isEmpty ? [1] : chartDataArray,
+                            backgroundColor: isEmpty ? ['#e2e8f0'] : ['#3b82f6', '#f59e0b', '#10b981', '#ef4444', '#94a3b8'],
+                            borderWidth: 0,
+                            hoverOffset: 4
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8 } } },
+                        cutout: '75%'
+                    }
+                });
+            }
+        }
+
+        // --- 5. EDIT STATUS PENGADUAN ---
+        function openStatusModal(id) {
+            currentEditId = id;
+            const item = mockComplaints.find(c => c.id === id);
+            if(item) {
+                document.getElementById('editStatusSelect').value = item.status === 'Verifikasi' ? 'Verifikasi' : item.status; 
+                document.getElementById('statusModal').classList.remove('hidden');
+                document.getElementById('statusModal').classList.add('flex');
+            }
+        }
+        function closeStatusModal() {
+            document.getElementById('statusModal').classList.add('hidden');
+            document.getElementById('statusModal').classList.remove('flex');
+        }
+        function saveStatus(e) {
+            e.preventDefault();
+            const newStatus = document.getElementById('editStatusSelect').value;
+            const item = mockComplaints.find(c => c.id === currentEditId);
+            
+            if(item) {
+                item.status = newStatus;
+                if(newStatus === 'Baru') item.statusClass = 'bg-red-100 text-red-700';
+                else if(newStatus === 'Verifikasi') item.statusClass = 'bg-amber-100 text-amber-700';
+                else if(newStatus === 'Diproses') item.statusClass = 'bg-blue-100 text-blue-700';
+                else if(newStatus === 'Selesai') item.statusClass = 'bg-emerald-100 text-emerald-700';
+                
+                updateDashboardData();
+                showToast(`Status aduan ${item.id} diubah ke ${newStatus}`);
+            }
+            closeStatusModal();
+        }
+
+        // --- 6. MODAL TAMBAH PETUGAS ---
+        function openTambahPetugasModal() {
+            document.getElementById('tambahPetugasModal').classList.remove('hidden');
+            document.getElementById('tambahPetugasModal').classList.add('flex');
+        }
+        function closeTambahPetugasModal() {
+            document.getElementById('tambahPetugasModal').classList.add('hidden');
+            document.getElementById('tambahPetugasModal').classList.remove('flex');
+        }
+        function savePetugas(e) {
+            e.preventDefault();
+            const name = document.getElementById('petugasName').value;
+            const unit = document.getElementById('petugasUnit').value;
+            const username = document.getElementById('petugasUsername').value.toLowerCase().replace(/\s/g, '');
+            const password = document.getElementById('petugasPassword').value;
+
+            // Periksa duplicate username
+            const isExist = mockUsers.find(u => u.username === username);
+            if(isExist) {
+                return showToast('Username sudah dipakai, pilih yang lain.', 'error');
+            }
+
+            // Simpan Data Petugas (Real-Time)
+            mockUsers.push({
+                username: username,
+                password: password,
+                role: 'Petugas',
+                name: name,
+                unit: unit
+            });
+
+            showToast(`Akun petugas ${name} berhasil dibuat!`);
+            e.target.reset();
+            closeTambahPetugasModal();
+            renderPetugasGrid();
+        }
+
+
+        // --- 7. EXPORT DATA (EXCEL & PDF ASLI) ---
+        function exportToExcel() {
+            if(mockComplaints.length === 0) {
+                return showToast('Gagal: Belum ada data aduan untuk diexport!', 'error');
+            }
+
+            // Membangun string CSV
+            let csvContent = "data:text/csv;charset=utf-8,";
+            csvContent += "ID Pengaduan,Waktu,Nama Pelapor,Kategori,Judul Laporan,Status\n";
+            
+            mockComplaints.forEach(function(row) {
+                let cleanJudul = row.title.replace(/,/g, " ");
+                let rowData = `${row.id},"${row.date}","${row.name}","${row.category}","${cleanJudul}","${row.status}"`;
+                csvContent += rowData + "\n";
+            });
+
+            // Trigger Unduhan
+            var encodedUri = encodeURI(csvContent);
+            var link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", "laporapp_rekapitulasi_aduan.csv");
+            document.body.appendChild(link); // required for Firefox
+            link.click();
+            document.body.removeChild(link);
+
+            showToast('Laporan Excel (CSV) berhasil diunduh!', 'success');
+        }
+
+        function exportToPDF() {
+            if(mockComplaints.length === 0) {
+                return showToast('Gagal: Belum ada data aduan untuk diexport!', 'error');
+            }
+            showToast('Membangun file PDF...', 'info');
+            
+            // Inisialisasi jsPDF
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF('landscape'); // Landscape agar tabel lebih muat
+            
+            // Header PDF
+            doc.setFontSize(14);
+            doc.setFont("helvetica", "bold");
+            doc.text("Laporan Rekapitulasi Pengaduan Warga", 14, 15);
+            
+            doc.setFontSize(10);
+            doc.setFont("helvetica", "normal");
+            doc.text("Aplikasi Layanan Digital LaporApp", 14, 22);
+
+            const tableColumn = ["ID", "Waktu", "Nama Pelapor", "Kategori", "Judul Laporan", "Status"];
+            const tableRows = [];
+
+            mockComplaints.forEach(row => {
+                const rowData = [
+                    row.id,
+                    row.date,
+                    row.name,
+                    row.category,
+                    row.title,
+                    row.status
+                ];
+                tableRows.push(rowData);
+            });
+
+            // AutoTable Plugin
+            doc.autoTable({
+                head: [tableColumn],
+                body: tableRows,
+                startY: 30,
+                theme: 'grid',
+                styles: { fontSize: 9 },
+                headStyles: { fillColor: [30, 64, 175], textColor: [255, 255, 255] } 
+            });
+
+            // Trigger Download
+            doc.save("laporapp_rekapitulasi_aduan.pdf");
+            showToast('File PDF berhasil didownload!', 'success');
+        }
+
+        // --- 8. CETAK SURAT LAPORAN RESMI (DENGAN PREVIEW UI) ---
+        function openSuratModal() {
+            const select = document.getElementById('suratAduanId');
+            select.innerHTML = '<option value="">-- Pilih Data Aduan --</option>';
+            
+            if(mockComplaints.length === 0) {
+                select.innerHTML = '<option value="">Belum ada aduan tersedia</option>';
+            } else {
+                mockComplaints.forEach(item => {
+                    select.innerHTML += `<option value="${item.id}">${item.id} - ${item.title.substring(0,30)}...</option>`;
+                });
+            }
+
+            document.getElementById('suratModal').classList.remove('hidden');
+            document.getElementById('suratModal').classList.add('flex');
+        }
+        
+        function closeSuratModal() {
+            document.getElementById('suratModal').classList.add('hidden');
+            document.getElementById('suratModal').classList.remove('flex');
+        }
+        
+        function generatePrintSurat(e) {
+            e.preventDefault();
+            const aduanId = document.getElementById('suratAduanId').value;
+            const suratNo = document.getElementById('suratNo').value;
+            const pejabaTtd = document.getElementById('suratPejabat').value;
+
+            if(!aduanId) return showToast("Pilih ID aduan terlebih dahulu!", "error");
+
+            const item = mockComplaints.find(c => c.id === aduanId);
+            const now = new Date();
+            const tglString = now.getDate() + '/' + (now.getMonth()+1) + '/' + now.getFullYear();
+
+            document.getElementById('printNoSurat').innerText = suratNo;
+            document.getElementById('printTanggal').innerText = tglString;
+            document.getElementById('printId').innerText = item.id;
+            document.getElementById('printNama').innerText = item.name;
+            document.getElementById('printKategori').innerText = item.category;
+            document.getElementById('printJudul').innerText = item.title;
+            document.getElementById('printStatus').innerText = item.status;
+            document.getElementById('printTtdNama').innerText = pejabaTtd;
+
+            closeSuratModal();
+            showView('view-print'); // Arahkan ke Tampilan Preview Surat
+            window.scrollTo(0,0);
+            showToast('Anda dapat mengklik dan menyesuaikan teks surat sebelum dicetak.', 'success');
+        }
+
+        // Eksekusi print dialog dari mode pratinjau surat
+        function executePrint() {
+            window.print();
+        }
+
+        function closePrintPreview() {
+            showView('view-dashboard');
+            // Pastikan tab "Laporan" aktif lagi ketika kembali
+            switchDashView('dash-laporan', document.querySelectorAll('.sidebar-link')[7] || document.querySelectorAll('.sidebar-link')[3]); 
+            window.scrollTo(0,0);
+        }
+
+        // --- 9. PUBLIC TRACKING (REAL-TIME CEK STATUS Warga) & LOGIN ---
+        function trackAduan() {
+            const input = document.getElementById('trackInput').value.trim();
+            if(!input) return showToast("Masukkan nomor tiket aduan Anda!", "error");
+            
+            // Mencari aduan di Database berdasarkan ID (Huruf besar/kecil diabaikan)
+            const item = mockComplaints.find(c => c.id.toLowerCase() === input.toLowerCase());
+
+            const resContainer = document.getElementById('trackResult');
+            resContainer.classList.remove('hidden');
+            resContainer.classList.add('animate-fade-in');
+            
+            if(item) {
+                document.getElementById('resId').innerText = item.id;
+                document.getElementById('resName').innerText = item.name;
+                document.getElementById('resCategory').innerText = item.category;
+                document.getElementById('resDate').innerText = item.date;
+                document.getElementById('resTitle').innerText = item.title;
+                
+                const statusEl = document.getElementById('resStatus');
+                statusEl.innerText = item.status.toUpperCase();
+                
+                // Styling Status
+                if(item.status === 'Baru') statusEl.className = 'px-5 py-2 rounded-full text-sm font-bold bg-red-100 text-red-700 border border-red-200 mt-1 inline-block';
+                else if(item.status === 'Verifikasi') statusEl.className = 'px-5 py-2 rounded-full text-sm font-bold bg-amber-100 text-amber-700 border border-amber-200 mt-1 inline-block';
+                else if(item.status === 'Diproses') statusEl.className = 'px-5 py-2 rounded-full text-sm font-bold bg-blue-100 text-blue-700 border border-blue-200 mt-1 inline-block';
+                else if(item.status === 'Selesai') statusEl.className = 'px-5 py-2 rounded-full text-sm font-bold bg-emerald-100 text-emerald-700 border border-emerald-200 mt-1 inline-block';
+                
+                showToast("Tiket ditemukan! Detail ditampilkan.", "success");
+            } else {
+                document.getElementById('resId').innerText = input.toUpperCase();
+                document.getElementById('resName').innerText = "-";
+                document.getElementById('resCategory').innerText = "-";
+                document.getElementById('resDate').innerText = "-";
+                document.getElementById('resTitle').innerText = "Data tidak ditemukan. Pastikan ID tiket benar.";
+                
+                const statusEl = document.getElementById('resStatus');
+                statusEl.innerText = "TIDAK VALID";
+                statusEl.className = 'px-5 py-2 rounded-full text-sm font-bold bg-slate-100 text-slate-500 border border-slate-300 mt-1 inline-block';
+                
+                showToast("Tiket tidak ditemukan dalam sistem kami.", "error");
+            }
+        }
+
+        function openLoginModal() {
+            document.getElementById('loginModal').classList.remove('hidden');
+            document.getElementById('loginModal').classList.add('flex');
+        }
+        function closeLoginModal() {
+            document.getElementById('loginModal').classList.add('hidden');
+            document.getElementById('loginModal').classList.remove('flex');
+        }
+
+        function handleLogin(e) {
+            e.preventDefault();
+            const userVal = document.getElementById('loginUser').value;
+            const passVal = document.getElementById('loginPass').value;
+            const btn = e.target.querySelector('button');
+            const originalText = btn.innerHTML;
+            
+            btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Memverifikasi...';
+            
+            setTimeout(() => {
+                // Validasi data login sesuai input dan mockUsers
+                const foundUser = mockUsers.find(u => u.username === userVal && u.password === passVal);
+                
+                if (foundUser) {
+                    currentUser = foundUser;
+                    
+                    // Update Profile Topbar UI
+                    document.getElementById('user-display-name').innerText = currentUser.name;
+                    document.getElementById('user-display-role').innerText = currentUser.role;
+                    document.getElementById('user-display-img').src = `https://ui-avatars.com/api/?name=${encodeURIComponent(currentUser.name)}&background=0D8ABC&color=fff`;
+
+                    closeLoginModal();
+                    showToast(`Berhasil masuk sebagai ${currentUser.name}`, 'success');
+                    showView('view-dashboard');
+                    window.scrollTo(0,0);
+                } else {
+                    showToast('Username atau Password tidak valid!', 'error');
+                }
+                
+                btn.innerHTML = originalText;
+            }, 800);
+        }
+
+        function doLogout() {
+            currentUser = null;
+            showView('view-landing');
+            window.scrollTo(0,0);
+            showToast('Anda telah keluar dari sistem.', 'info');
+        }
+
+        // --- 10. SETUP INIT ---
+        window.addEventListener('scroll', () => {
+            const nav = document.getElementById('navbar');
+            if (window.scrollY > 10) {
+                nav.classList.add('shadow-md');
+                nav.classList.replace('glass', 'bg-white/90');
+            } else {
+                nav.classList.remove('shadow-md');
+                nav.classList.replace('bg-white/90', 'glass');
+            }
+        });
+
+    </script>
+</body>
+</html>
